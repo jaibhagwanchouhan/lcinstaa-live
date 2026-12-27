@@ -1,0 +1,41 @@
+name: YouTube 24/7 Shorts Live Stream
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  stream_youtube_live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Download shorts_loop_upload.mp4 from v1 Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v1 -p "shorts_loop_upload.mp4" -R "${{ github.repository }}" --clobber
+          ls -lh shorts_loop_upload.mp4
+
+      - name: Stream shorts_loop_upload.mp4 continuously to YouTube Live
+        env:
+          YOUTUBE_STREAM_KEY: ${{ secrets.YOUTUBE_STREAM_KEY }}
+        run: |
+          if [ -z "$YOUTUBE_STREAM_KEY" ]; then
+            echo "ERROR: YOUTUBE_STREAM_KEY secret is not set."
+            exit 1
+          fi
+          ffmpeg -hide_banner -loglevel warning \
+            -stream_loop -1 -re -i shorts_loop_upload.mp4 \
+            -c:v copy -c:a copy \
+            -f flv "rtmp://a.rtmp.youtube.com/live2/${YOUTUBE_STREAM_KEY}"
