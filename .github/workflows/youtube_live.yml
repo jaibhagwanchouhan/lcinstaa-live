@@ -2,6 +2,8 @@ name: YouTube 24/7 Shorts Live Stream
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '10 17 * * *'
 
 permissions:
   contents: read
