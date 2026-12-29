@@ -1,15 +1,18 @@
-name: YouTube 24/7 Shorts Live Stream
+name: Blink • Play • Relax (9:16 Live Stream)
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '10 17 * * *'
+    inputs:
+      duration_minutes:
+        description: 'Stream duration in minutes (0 = continuous ~5h 25m stream cleanly under job timeout)'
+        required: false
+        default: '0'
 
 permissions:
   contents: read
 
 jobs:
-  stream_youtube_live:
+  stream_blink_game:
     runs-on: ubuntu-latest
     timeout-minutes: 330
 
@@ -17,27 +20,41 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install FFmpeg
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install FFmpeg, Xvfb, Openbox, PulseAudio & Fonts
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ffmpeg
+          sudo apt-get install -y --no-install-recommends \
+            ffmpeg \
+            xvfb \
+            openbox \
+            pulseaudio \
+            pulseaudio-utils \
+            dbus-x11 \
+            fonts-liberation \
+            fonts-dejavu-core
 
-      - name: Download shorts_loop_upload.mp4 from v1 Release
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Install Playwright and Chromium
         run: |
-          gh release download v1 -p "shorts_loop_upload.mp4" -R "${{ github.repository }}" --clobber
-          ls -lh shorts_loop_upload.mp4
+          python -m pip install --upgrade pip
+          pip install playwright
+          python -m playwright install chromium
+          sudo "$(which python)" -m playwright install-deps chromium
 
-      - name: Stream shorts_loop_upload.mp4 continuously to YouTube Live
+      - name: Launch Live 9:16 "Blink • Play • Relax" Stream to YouTube Live
         env:
           YOUTUBE_STREAM_KEY: ${{ secrets.YOUTUBE_STREAM_KEY }}
+          YOUTUBE_RTMP_URL: ${{ vars.YOUTUBE_RTMP_URL || 'rtmp://a.rtmp.youtube.com/live2' }}
+          DURATION_MINUTES: ${{ github.event.inputs.duration_minutes || '0' }}
         run: |
           if [ -z "$YOUTUBE_STREAM_KEY" ]; then
-            echo "ERROR: YOUTUBE_STREAM_KEY secret is not set."
+            echo "ERROR: YOUTUBE_STREAM_KEY secret is not set in repository Secrets."
             exit 1
           fi
-          ffmpeg -hide_banner -loglevel warning \
-            -stream_loop -1 -re -i shorts_loop_upload.mp4 \
-            -c:v copy -c:a copy \
-            -f flv "rtmp://a.rtmp.youtube.com/live2/${YOUTUBE_STREAM_KEY}"
+          chmod +x stream.sh
+          DURATION_SEC=$(python -c "m=float('${DURATION_MINUTES:-0}'); print(int(m*60) if m > 0 else 19500)")
+          ./stream.sh --rtmp --duration "$DURATION_SEC"
