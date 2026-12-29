@@ -1,10 +1,10 @@
-name: Blink • Play • Relax (9:16 Live Stream)
+name: YouTube 24/7 Shorts Live Stream
 
 on:
   workflow_dispatch:
     inputs:
       duration_minutes:
-        description: 'Stream duration in minutes (0 = continuous ~5h 25m stream cleanly under job timeout)'
+        description: 'Optional stream limit in minutes (0 = continuous ~5h 25m stream)'
         required: false
         default: '0'
 
@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 jobs:
-  stream_blink_game:
+  stream_youtube_live:
     runs-on: ubuntu-latest
     timeout-minutes: 330
 
@@ -20,41 +20,51 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Install FFmpeg, Xvfb, Openbox, PulseAudio & Fonts
+      - name: Install FFmpeg
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            ffmpeg \
-            xvfb \
-            openbox \
-            pulseaudio \
-            pulseaudio-utils \
-            dbus-x11 \
-            fonts-liberation \
-            fonts-dejavu-core
+          sudo apt-get install -y --no-install-recommends ffmpeg
 
-      - name: Install Playwright and Chromium
+      - name: Download shorts_loop_v2.mp4 from v2 Release
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          python -m pip install --upgrade pip
-          pip install playwright
-          python -m playwright install chromium
-          sudo "$(which python)" -m playwright install-deps chromium
+          gh release download v2 -p "shorts_loop_v2.mp4" -R "${{ github.repository }}" --clobber
+          ls -lh shorts_loop_v2.mp4
+          ffprobe -v error -show_entries format=duration,bit_rate:stream=codec_name,width,height,pix_fmt,r_frame_rate,sample_rate,channels -of default=noprint_wrappers=1 shorts_loop_v2.mp4
 
-      - name: Launch Live 9:16 "Blink • Play • Relax" Stream to YouTube Live
+      - name: Stream shorts_loop_v2.mp4 continuously (6000k 1080x1920@30fps AAC 192k) to YouTube Live
         env:
           YOUTUBE_STREAM_KEY: ${{ secrets.YOUTUBE_STREAM_KEY }}
           YOUTUBE_RTMP_URL: ${{ vars.YOUTUBE_RTMP_URL || 'rtmp://a.rtmp.youtube.com/live2' }}
           DURATION_MINUTES: ${{ github.event.inputs.duration_minutes || '0' }}
         run: |
           if [ -z "$YOUTUBE_STREAM_KEY" ]; then
-            echo "ERROR: YOUTUBE_STREAM_KEY secret is not set in repository Secrets."
+            echo "ERROR: YOUTUBE_STREAM_KEY secret is not set."
             exit 1
           fi
-          chmod +x stream.sh
-          DURATION_SEC=$(python -c "m=float('${DURATION_MINUTES:-0}'); print(int(m*60) if m > 0 else 19500)")
-          ./stream.sh --rtmp --duration "$DURATION_SEC"
+          TARGET_RTMP="${YOUTUBE_RTMP_URL%/}/${YOUTUBE_STREAM_KEY}"
+          MAX_SEC=$(python3 -c "m=float('${DURATION_MINUTES:-0}'); print(int(m*60) if m > 0 else 19500)")
+          START_TS=$(date +%s)
+          # shorts_loop_v2.mp4 is pre-encoded at 1080x1920 30fps libx264 (yuv420p, -b:v 6000k -maxrate 6500k -bufsize 12000k -g 60) + AAC 192k 44.1kHz stereo
+          while true; do
+            NOW_TS=$(date +%s)
+            ELAPSED=$((NOW_TS - START_TS))
+            REMAINING=$((MAX_SEC - ELAPSED))
+            if [ "$REMAINING" -le 0 ]; then
+              echo "Reached scheduled stream duration (${MAX_SEC}s). Exiting cleanly."
+              break
+            fi
+            ffmpeg -hide_banner -loglevel warning -stats -stats_period 30 \
+              -stream_loop -1 -re -i shorts_loop_v2.mp4 \
+              -t "$REMAINING" \
+              -c:v copy -c:a copy \
+              -flvflags no_duration_filesize \
+              -f flv "$TARGET_RTMP" || true
+            NOW_TS=$(date +%s)
+            if [ $((NOW_TS - START_TS)) -ge "$MAX_SEC" ]; then
+              break
+            fi
+            echo "FFmpeg RTMP connection closed; reconnecting in 5s..."
+            sleep 5
+          done
