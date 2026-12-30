@@ -50,7 +50,6 @@ jobs:
           TARGET_RTMP="${YOUTUBE_RTMP_URL%/}/${YOUTUBE_STREAM_KEY}"
           MAX_SEC=$(python3 -c "m=float('${DURATION_MINUTES:-0}'); print(int(m*60) if m > 0 else 19800)")
           START_TS=$(date +%s)
-          # shorts_loop_v2.mp4 is pre-encoded at 1080x1920 30fps libx264 (preset veryfast, -b:v 6000k -maxrate 6500k -bufsize 12000k -g 60) + AAC 192k 44.1kHz stereo
           while true; do
             NOW_TS=$(date +%s)
             ELAPSED=$((NOW_TS - START_TS))
@@ -60,11 +59,12 @@ jobs:
               break
             fi
             ffmpeg -hide_banner -loglevel warning -stats -stats_period 30 \
-              -stream_loop -1 -re -i shorts_loop_v2.mp4 \
-              -t "$REMAINING" \
-              -c:v copy -c:a copy \
-              -flvflags no_duration_filesize \
-              -f flv "$TARGET_RTMP" || true
+              -re -stream_loop -1 -i shorts_loop_v2.mp4 -t "$REMAINING" \
+              -c:v libx264 -preset veryfast -pix_fmt yuv420p \
+              -b:v 6000k -maxrate 6500k -bufsize 12000k \
+              -r 30 -g 60 -keyint_min 60 -sc_threshold 0 \
+              -c:a aac -b:a 192k -ar 44100 -ac 2 \
+              -flvflags no_duration_filesize -f flv "$TARGET_RTMP" || true
             NOW_TS=$(date +%s)
             if [ $((NOW_TS - START_TS)) -ge "$MAX_SEC" ]; then
               break
@@ -119,11 +119,12 @@ jobs:
               break
             fi
             ffmpeg -hide_banner -loglevel warning -stats -stats_period 30 \
-              -stream_loop -1 -re -i shorts_loop_v2.mp4 \
-              -t "$REMAINING" \
-              -c:v copy -c:a copy \
-              -flvflags no_duration_filesize \
-              -f flv "$TARGET_RTMP" || true
+              -re -stream_loop -1 -i shorts_loop_v2.mp4 -t "$REMAINING" \
+              -c:v libx264 -preset veryfast -pix_fmt yuv420p \
+              -b:v 6000k -maxrate 6500k -bufsize 12000k \
+              -r 30 -g 60 -keyint_min 60 -sc_threshold 0 \
+              -c:a aac -b:a 192k -ar 44100 -ac 2 \
+              -flvflags no_duration_filesize -f flv "$TARGET_RTMP" || true
             NOW_TS=$(date +%s)
             if [ $((NOW_TS - START_TS)) -ge "$MAX_SEC" ]; then
               break
