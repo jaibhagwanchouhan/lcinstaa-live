@@ -105,8 +105,8 @@ jobs:
             echo "ERROR: YOUTUBE_STREAM_KEY secret is not set."
             exit 1
           fi
-          echo "Waiting 3s for Part 1 RTMP socket handoff..."
-          sleep 3
+          echo "Waiting 15s for Part 1 RTMP socket handoff..."
+          sleep 15
           TARGET_RTMP="${YOUTUBE_RTMP_URL%/}/${YOUTUBE_STREAM_KEY}"
           MAX_SEC=$(python3 -c "m=float('${DURATION_MINUTES:-0}'); print(int(m*60) if m > 0 else 19800)")
           START_TS=$(date +%s)
