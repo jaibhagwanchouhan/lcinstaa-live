@@ -1,4 +1,4 @@
-name: YouTube 24/7 Shorts Live Stream (11h Chained)
+name: YouTube 24/7 Shorts Live Stream (v1 11h Chained)
 
 on:
   workflow_dispatch:
@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: lcinstaa-shorts-v2-live
+  group: lcinstaa-shorts-v1-live
   cancel-in-progress: true
 
 jobs:
@@ -29,15 +29,17 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ffmpeg
 
-      - name: Download shorts_loop_v2.mp4 from v2 Release
+      - name: Download shorts_loop_upload.mp4 strictly from v1 Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download v2 -p "shorts_loop_v2.mp4" -R "${{ github.repository }}" --clobber
-          ls -lh shorts_loop_v2.mp4
-          ffprobe -v error -show_entries format=duration,bit_rate:stream=codec_name,width,height,pix_fmt,r_frame_rate,sample_rate,channels -of default=noprint_wrappers=1 shorts_loop_v2.mp4
+          curl -fL --retry 3 --retry-delay 2 -o shorts_loop_upload.mp4 \
+            "https://github.com/jaibhagwanchouhan/lcinstaa-live/releases/download/v1/shorts_loop_upload.mp4" \
+            || gh release download v1 -p "shorts_loop_upload.mp4" -R "${{ github.repository }}" --clobber
+          ls -lh shorts_loop_upload.mp4
+          ffprobe -v error -show_entries format=duration,size,bit_rate:stream=codec_name,width,height,pix_fmt,r_frame_rate,sample_rate,channels -of default=noprint_wrappers=1 shorts_loop_upload.mp4
 
-      - name: Stream shorts_loop_v2.mp4 Part 1 (5.5h) to YouTube Live
+      - name: Stream v1 shorts_loop_upload.mp4 Part 1 (5.5h) to YouTube Live
         env:
           YOUTUBE_STREAM_KEY: ${{ secrets.YOUTUBE_STREAM_KEY }}
           YOUTUBE_RTMP_URL: ${{ vars.YOUTUBE_RTMP_URL || 'rtmp://a.rtmp.youtube.com/live2' }}
@@ -59,7 +61,7 @@ jobs:
               break
             fi
             ffmpeg -hide_banner -loglevel warning -stats -stats_period 30 \
-              -re -stream_loop -1 -i shorts_loop_v2.mp4 -t "$REMAINING" \
+              -stream_loop -1 -re -i shorts_loop_upload.mp4 -t "$REMAINING" \
               -c:v libx264 -preset veryfast -pix_fmt yuv420p \
               -b:v 6000k -maxrate 6500k -bufsize 12000k \
               -r 30 -g 60 -keyint_min 60 -sc_threshold 0 \
@@ -88,14 +90,16 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ffmpeg
 
-      - name: Download shorts_loop_v2.mp4 from v2 Release
+      - name: Download shorts_loop_upload.mp4 strictly from v1 Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download v2 -p "shorts_loop_v2.mp4" -R "${{ github.repository }}" --clobber
-          ls -lh shorts_loop_v2.mp4
+          curl -fL --retry 3 --retry-delay 2 -o shorts_loop_upload.mp4 \
+            "https://github.com/jaibhagwanchouhan/lcinstaa-live/releases/download/v1/shorts_loop_upload.mp4" \
+            || gh release download v1 -p "shorts_loop_upload.mp4" -R "${{ github.repository }}" --clobber
+          ls -lh shorts_loop_upload.mp4
 
-      - name: Stream shorts_loop_v2.mp4 Part 2 (next 5.5h) to YouTube Live
+      - name: Stream v1 shorts_loop_upload.mp4 Part 2 (next 5.5h) to YouTube Live
         env:
           YOUTUBE_STREAM_KEY: ${{ secrets.YOUTUBE_STREAM_KEY }}
           YOUTUBE_RTMP_URL: ${{ vars.YOUTUBE_RTMP_URL || 'rtmp://a.rtmp.youtube.com/live2' }}
@@ -119,7 +123,7 @@ jobs:
               break
             fi
             ffmpeg -hide_banner -loglevel warning -stats -stats_period 30 \
-              -re -stream_loop -1 -i shorts_loop_v2.mp4 -t "$REMAINING" \
+              -stream_loop -1 -re -i shorts_loop_upload.mp4 -t "$REMAINING" \
               -c:v libx264 -preset veryfast -pix_fmt yuv420p \
               -b:v 6000k -maxrate 6500k -bufsize 12000k \
               -r 30 -g 60 -keyint_min 60 -sc_threshold 0 \
